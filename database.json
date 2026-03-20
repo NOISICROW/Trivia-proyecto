@@ -1,0 +1,28 @@
+{
+  "usuarios": [
+    {
+      "id": 1,
+      "username": "admin",
+      "password": "admin123",
+      "puntaje": 20
+    },
+    {
+      "id": 2,
+      "username": "estudiante",
+      "password": "password123",
+      "puntaje": 50
+    }
+  ],
+  "preguntas": [
+    {
+      "pregunta": "quien es el mas bot?",
+      "opciones": [
+        "palomec",
+        "jonna",
+        "sam"
+      ],
+      "correcta": 1,
+      "id": 1774025984986
+    }
+  ]
+}

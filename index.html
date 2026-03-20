@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz App - Proyecto IA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen">
+
+    <div id="loginSection" class="flex items-center justify-center min-h-screen">
+        <div class="bg-white p-8 rounded-lg shadow-md w-96">
+            <h1 class="text-2xl font-bold mb-6 text-center text-blue-600">Sistema de Quiz</h1>
+            <input type="text" id="username" placeholder="Usuario (ej. admin o santiago)" class="w-full p-2 mb-4 border rounded focus:outline-none focus:border-blue-500">
+            <input type="password" id="password" placeholder="Contraseña" class="w-full p-2 mb-6 border rounded focus:outline-none focus:border-blue-500">
+            <button onclick="login()" class="w-full bg-blue-600 text-white p-2 rounded hover:bg-blue-700 font-bold">Entrar</button>
+            <p id="loginError" class="text-red-500 mt-4 text-sm hidden text-center">Credenciales incorrectas o servidor apagado</p>
+        </div>
+    </div>
+
+    <div id="mainSection" class="hidden container mx-auto p-6">
+        <header class="flex justify-between items-center mb-6 bg-white p-4 rounded shadow">
+            <div>
+                <h2 class="text-xl font-bold">Usuario: <span id="userDisplay" class="text-blue-600 uppercase"></span></h2>
+                <p class="text-gray-600">Mi Puntaje: <span id="scoreDisplay" class="font-bold text-green-600">0</span> pts</p>
+            </div>
+            <div class="space-x-4">
+                <button onclick="iniciarJuego()" class="bg-purple-600 text-white px-4 py-2 rounded font-bold hover:bg-purple-700">🎮 Jugar Cuestionario</button>
+                <button onclick="logout()" class="text-red-500 font-semibold hover:underline">Cerrar Sesión</button>
+            </div>
+        </header>
+
+        <div id="gestionSection" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="bg-white p-6 rounded shadow border-t-4 border-blue-500">
+                <h3 class="text-lg font-bold mb-4">Añadir Pregunta Nueva</h3>
+                <div class="space-y-3">
+                    <input type="text" id="nuevaPre" placeholder="Escribe la pregunta..." class="w-full p-2 border rounded">
+                    <input type="text" id="op1" placeholder="Opción 1" class="w-full p-2 border rounded">
+                    <input type="text" id="op2" placeholder="Opción 2" class="w-full p-2 border rounded">
+                    <input type="text" id="op3" placeholder="Opción 3" class="w-full p-2 border rounded">
+                    <select id="correcta" class="w-full p-2 border rounded bg-gray-50">
+                        <option value="0">La correcta es la Opción 1</option>
+                        <option value="1">La correcta es la Opción 2</option>
+                        <option value="2">La correcta es la Opción 3</option>
+                    </select>
+                    <button onclick="guardarPregunta()" class="w-full bg-green-600 text-white font-bold p-2 rounded hover:bg-green-700">Guardar Pregunta</button>
+                </div>
+            </div>
+
+            <div class="bg-white p-6 rounded shadow border-t-4 border-gray-800">
+                <h3 class="text-lg font-bold mb-4">Banco de Preguntas</h3>
+                <div id="preguntasContainer" class="space-y-4 max-h-80 overflow-y-auto"></div>
+            </div>
+        </div>
+
+        <div id="juegoSection" class="hidden bg-white p-8 rounded shadow max-w-2xl mx-auto border-t-4 border-purple-500">
+            <h3 class="text-2xl font-bold mb-6 text-center text-purple-600">Responde el Cuestionario</h3>
+            <div id="quizContainer" class="space-y-6"></div>
+            <button onclick="calificarJuego()" class="mt-6 w-full bg-purple-600 text-white font-bold py-3 rounded hover:bg-purple-700">Enviar Respuestas</button>
+            <button onclick="volverGestion()" class="mt-4 w-full text-gray-500 hover:underline">Volver al panel</button>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:3000/api';
+        let currentUser = null;
+        let currentQuestions = [];
+
+        async function login() {
+            const user = document.getElementById('username').value;
+            const pass = document.getElementById('password').value;
+            try {
+                const res = await fetch(`${API_URL}/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: user, password: pass })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    currentUser = data.user.username;
+                    document.getElementById('loginSection').classList.add('hidden');
+                    document.getElementById('mainSection').classList.remove('hidden');
+                    document.getElementById('userDisplay').innerText = currentUser;
+                    document.getElementById('scoreDisplay').innerText = data.user.puntaje;
+                    cargarPreguntas();
+                } else {
+                    document.getElementById('loginError').classList.remove('hidden');
+                }
+            } catch (err) { alert("Error: Verifica que 'node server.js' esté corriendo en la terminal."); }
+        }
+
+        async function cargarPreguntas() {
+            try {
+                const res = await fetch(`${API_URL}/preguntas`);
+                currentQuestions = await res.json();
+                const container = document.getElementById('preguntasContainer');
+                
+                if (currentQuestions.length === 0) {
+                    container.innerHTML = '<p class="text-gray-400 italic text-center">No hay preguntas.</p>';
+                    return;
+                }
+
+                container.innerHTML = currentQuestions.map(p => `
+                    <div class="border p-3 rounded bg-gray-50 flex justify-between">
+                        <div>
+                            <p class="font-bold">${p.pregunta}</p>
+                            <p class="text-xs text-green-600">Correcta: ${p.opciones[p.correcta]}</p>
+                        </div>
+                        <button onclick="eliminarPregunta(${p.id})" class="text-red-500 text-sm font-bold hover:underline">Borrar</button>
+                    </div>
+                `).join('');
+            } catch (err) { console.error(err); }
+        }
+
+        async function guardarPregunta() {
+            const pregunta = document.getElementById('nuevaPre').value;
+            const op1 = document.getElementById('op1').value;
+            const op2 = document.getElementById('op2').value;
+            const op3 = document.getElementById('op3').value;
+            
+            if(!pregunta || !op1) return alert("Llena los campos requeridos");
+
+            try {
+                await fetch(`${API_URL}/preguntas`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        pregunta, opciones: [op1, op2, op3], correcta: parseInt(document.getElementById('correcta').value)
+                    })
+                });
+                
+                document.getElementById('nuevaPre').value = '';
+                document.getElementById('op1').value = ''; document.getElementById('op2').value = ''; document.getElementById('op3').value = '';
+                cargarPreguntas();
+                alert("¡Guardado correctamente!");
+            } catch (error) { alert("Error al guardar. ¿El servidor está corriendo?"); }
+        }
+
+        async function eliminarPregunta(id) {
+            await fetch(`${API_URL}/preguntas/${id}`, { method: 'DELETE' });
+            cargarPreguntas();
+        }
+
+        // --- LÓGICA DEL JUEGO ---
+        function iniciarJuego() {
+            document.getElementById('gestionSection').classList.add('hidden');
+            document.getElementById('juegoSection').classList.remove('hidden');
+            
+            const quizHtml = currentQuestions.map((p, index) => `
+                <div class="p-4 border rounded bg-gray-50">
+                    <p class="font-bold mb-2">${index + 1}. ${p.pregunta}</p>
+                    ${p.opciones.map((op, i) => `
+                        <label class="block cursor-pointer p-1 hover:bg-gray-200 rounded">
+                            <input type="radio" name="pregunta_${p.id}" value="${i}"> ${op}
+                        </label>
+                    `).join('')}
+                </div>
+            `).join('');
+            
+            document.getElementById('quizContainer').innerHTML = quizHtml || '<p>No hay preguntas para jugar.</p>';
+        }
+
+        async function calificarJuego() {
+            let correctas = 0;
+            currentQuestions.forEach(p => {
+                const seleccionada = document.querySelector(`input[name="pregunta_${p.id}"]:checked`);
+                if (seleccionada && parseInt(seleccionada.value) === p.correcta) {
+                    correctas += 10; // 10 puntos por acierto
+                }
+            });
+
+            alert(`¡Terminaste! Ganaste ${correctas} puntos.`);
+
+            // Actualizar en el servidor
+            if (correctas > 0) {
+                const res = await fetch(`${API_URL}/puntaje`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ username: currentUser, puntos: correctas })
+                });
+                const data = await res.json();
+                document.getElementById('scoreDisplay').innerText = data.nuevoPuntaje;
+            }
+            volverGestion();
+        }
+
+        function volverGestion() {
+            document.getElementById('juegoSection').classList.add('hidden');
+            document.getElementById('gestionSection').classList.remove('hidden');
+        }
+
+        function logout() { location.reload(); }
+    </script>
+</body>
+</html>

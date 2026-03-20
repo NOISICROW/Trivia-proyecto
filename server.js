@@ -1,0 +1,76 @@
+const express = require('express');
+const cors = require('cors');
+const fs = require('fs');
+const path = require('path');
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+const DB_FILE = path.join(__dirname, 'database.json');
+
+// Base de datos inicial
+const datosIniciales = {
+    usuarios: [
+        { id: 1, username: 'admin', password: 'admin123', puntaje: 0 },
+        { id: 2, username: 'santiago', password: 'user123', puntaje: 0 }
+    ],
+    preguntas: [
+        { id: 1, pregunta: "¿Cuál es el planeta más grande?", opciones: ["Tierra", "Júpiter", "Marte"], correcta: 1 },
+        { id: 2, pregunta: "¿Qué lenguaje usa Node.js?", opciones: ["Python", "Java", "JavaScript"], correcta: 2 }
+    ]
+};
+
+if (!fs.existsSync(DB_FILE)) {
+    fs.writeFileSync(DB_FILE, JSON.stringify(datosIniciales, null, 2));
+}
+
+const getDB = () => JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+const saveDB = (data) => fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2));
+
+// --- API DE USUARIOS Y LOGIN ---
+app.post('/api/login', (req, res) => {
+    const { username, password } = req.body;
+    const db = getDB();
+    const user = db.usuarios.find(u => u.username === username && u.password === password);
+    if (user) res.json({ success: true, user });
+    else res.status(401).json({ success: false, msg: 'Error de login' });
+});
+
+// Obtener usuarios (Para ver el ranking)
+app.get('/api/usuarios', (req, res) => res.json(getDB().usuarios));
+
+// Actualizar puntaje
+app.post('/api/puntaje', (req, res) => {
+    const { username, puntos } = req.body;
+    const db = getDB();
+    const user = db.usuarios.find(u => u.username === username);
+    if (user) {
+        user.puntaje += puntos;
+        saveDB(db);
+        res.json({ success: true, nuevoPuntaje: user.puntaje });
+    } else {
+        res.status(404).json({ success: false });
+    }
+});
+
+// --- API DE PREGUNTAS (CRUD) ---
+app.get('/api/preguntas', (req, res) => res.json(getDB().preguntas));
+
+app.post('/api/preguntas', (req, res) => {
+    const nueva = req.body;
+    const db = getDB();
+    nueva.id = Date.now();
+    db.preguntas.push(nueva);
+    saveDB(db);
+    res.json({ success: true, id: nueva.id });
+});
+
+app.delete('/api/preguntas/:id', (req, res) => {
+    const db = getDB();
+    db.preguntas = db.preguntas.filter(p => p.id != req.params.id);
+    saveDB(db);
+    res.json({ success: true });
+});
+
+app.listen(3000, () => console.log("🚀 SERVIDOR LISTO Y COMPLETO EN PUERTO 3000"));
